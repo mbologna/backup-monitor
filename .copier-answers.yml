@@ -7,7 +7,7 @@ author: Michele Bologna
 base_variant: slim
 build_packages: gcc libc6-dev
 codecov: false
-coverage_fail_under: 83
+coverage_fail_under: 89
 description: 'Daily check that a k3s cluster on Oracle Cloud is backed up: Longhorn
     volume backups and etcd snapshots in OCI Object Storage, with problems reported
     through Apprise'
