@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/mbologna/backup-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/mbologna/backup-monitor/actions/workflows/ci.yml)
 
-backup-monitor checks once a day that a [k3s](https://k3s.io/) cluster on
+backup-monitor checks once a day that a Kubernetes cluster ([k3s](https://k3s.io/) or
+[Talos](https://www.talos.dev/)) on
 [Oracle Cloud Infrastructure](https://www.oracle.com/cloud/) (OCI) is being
 backed up, and reports problems through an
 [Apprise API](https://github.com/caronc/apprise-api) server. It runs inside
