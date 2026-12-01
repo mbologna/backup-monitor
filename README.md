@@ -1,6 +1,18 @@
 # backup-monitor
 
 [![CI](https://github.com/mbologna/backup-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/mbologna/backup-monitor/actions/workflows/ci.yml)
+[![coverage gate](https://img.shields.io/badge/coverage%20gate-%E2%89%A589%25-brightgreen)](pyproject.toml)
+[![release](https://img.shields.io/github/v/release/mbologna/backup-monitor?sort=semver)](https://github.com/mbologna/backup-monitor/releases)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.15-blue?logo=python&logoColor=white)](pyproject.toml)
+[![image](https://img.shields.io/badge/image-ghcr.io%2Fmbologna%2Fbackup--monitor-blue?logo=docker&logoColor=white)](https://github.com/mbologna/backup-monitor/pkgs/container/backup-monitor)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://www.mypy-lang.org/static/mypy_badge.svg)](https://mypy-lang.org/)
+[![security: bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://docs.renovatebot.com/)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
+[![Copier](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/copier-org/copier/master/img/badge/badge-grayscale-inverted-border-orange.json)](https://github.com/mbologna/python-app-template)
 
 backup-monitor checks once a day that a Kubernetes cluster ([k3s](https://k3s.io/) or
 [Talos](https://www.talos.dev/)) on
@@ -84,10 +96,11 @@ version in the image.
 
 ```sh
 uv sync
-uv run pytest --cov
+uv run pytest --cov               # with the coverage gate from pyproject.toml
 uv run ruff check . && uv run ruff format --check .
-uv run pre-commit install        # once
+uv run pre-commit install         # the same checks before each commit
 uv run pre-commit run --all-files
+docker build -t backup-monitor .
 ```
 
 `pytest --cov` fails below the coverage floor, `fail_under` in
@@ -107,9 +120,10 @@ CI runs the reusable `python-ci` and `docker-ci` workflows from
 with the coverage gate, pip-audit, then the image build and a smoke test.
 Pull requests build the image without pushing it.
 
-The project skeleton comes from
+The skeleton (Dockerfile, CI, lint and test configuration) comes from
 [python-app-template](https://github.com/mbologna/python-app-template)
-through [Copier](https://copier.readthedocs.io/) (`.copier-answers.yml`).
+through [Copier](https://copier.readthedocs.io/) (`.copier-answers.yml`);
+Renovate proposes its updates as pull requests.
 
 ## Why not an existing tool
 
@@ -133,15 +147,16 @@ timestamp metric to Longhorn:
 ## Versioning
 
 Releases follow SemVer: [auto-release](https://github.com/mbologna/auto-release)
-tags `vX.Y.Z` from the [Conventional Commit](https://www.conventionalcommits.org/)
-types (`feat` minor; `fix`, `perf`, `revert` patch; a breaking change
-major). It cuts them on Mondays when `main` has gained such a commit since
-the last tag, and runtime dependency updates ship in the same weekly
-release; a CVE fix releases on the push that brings it. Only a release tag
-publishes the image, as `X.Y.Z`, `X.Y` and `latest`. The `version` in
-`pyproject.toml` stays `0.0.0`. See the
+tags `vX.Y.Z` from the Conventional Commit types (`feat` minor; `fix`,
+`perf`, `revert` patch; a breaking change major). A weekly CI run (Monday
+06:00 UTC) tags the next version when such a commit landed, or a
+maintenance patch when dependency updates are waiting; a CVE fix releases
+on the push that brings it. Only a tag builds and pushes the image, as
+`X.Y.Z`, `X.Y` and `latest`, with the version in its
+`org.opencontainers.image.version` label. `version` in `pyproject.toml` is a
+placeholder and stays `0.0.0`. See the
 [versioning standard](https://github.com/mbologna/.github/blob/main/VERSIONING.md).
 
 ## Licence
 
-[MIT](LICENSE)
+MIT: see [LICENSE](LICENSE).
