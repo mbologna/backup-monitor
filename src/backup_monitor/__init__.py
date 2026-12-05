@@ -20,7 +20,9 @@ import json
 import os
 import ssl
 import sys
+import time
 import traceback
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET  # nosec B405: parses only the S3 endpoint's TLS-authenticated replies
@@ -33,6 +35,10 @@ LONGHORN = "apis/longhorn.io/v1beta2/namespaces/longhorn-system"
 APPRISE_TIMEOUT_SECONDS = 15
 # Seconds before the one retry of an Apprise URL.
 APPRISE_RETRY_WAIT_SECONDS = 1
+# Kubernetes API requests: attempts, first backoff (doubling) and the longest wait.
+KUBE_ATTEMPTS = 4
+KUBE_BACKOFF_SECONDS = 1
+KUBE_MAX_WAIT_SECONDS = 30
 
 
 def ts(s):
@@ -43,8 +49,29 @@ def hours(delta):
     return f"{delta.total_seconds() / 3600:.0f}h"
 
 
+def retrying(fetch, attempts=KUBE_ATTEMPTS, sleep=time.sleep):
+    """Call fetch() until it succeeds, retrying what a busy API server answers.
+
+    A 429 (the API server's priority and fairness shedding load), a 5xx or a
+    connection error is retried after the server's Retry-After (capped) or a
+    doubling backoff; anything else, and the last attempt, raises."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return fetch()
+        except urllib.error.HTTPError as e:
+            if attempt == attempts or not (e.code == 429 or e.code >= 500):
+                raise
+            retry_after = e.headers.get("Retry-After", "") if e.headers else ""
+            wait = int(retry_after) if retry_after.isdigit() else KUBE_BACKOFF_SECONDS * 2 ** (attempt - 1)
+        except urllib.error.URLError:
+            if attempt == attempts:
+                raise
+            wait = KUBE_BACKOFF_SECONDS * 2 ** (attempt - 1)
+        sleep(min(wait, KUBE_MAX_WAIT_SECONDS))
+
+
 def kube_get(path):
-    """GET a path on the in-cluster Kubernetes API with the pod's token."""
+    """GET a path on the in-cluster Kubernetes API with the pod's token, retrying a busy server."""
     ctx = ssl.create_default_context(cafile=f"{SA}/ca.crt")
     with open(f"{SA}/token") as f:
         token = f.read()
@@ -52,8 +79,12 @@ def kube_get(path):
         f"https://kubernetes.default.svc/{path}",
         headers={"Authorization": f"Bearer {token}"},
     )
-    with urllib.request.urlopen(req, context=ctx, timeout=30) as r:  # nosec B310: fixed https URL of the in-cluster API
-        return json.load(r)
+
+    def fetch():
+        with urllib.request.urlopen(req, context=ctx, timeout=30) as r:  # nosec B310: fixed https URL of the in-cluster API
+            return json.load(r)
+
+    return retrying(fetch)
 
 
 def apprise_api_url(url, timeout=APPRISE_TIMEOUT_SECONDS):
@@ -208,8 +239,9 @@ def main():
     for name, check in checks:
         try:
             problems = check()
-        except Exception:
-            problems = ["check failed:\n" + traceback.format_exc(limit=3)]
+        except Exception as e:
+            traceback.print_exc()
+            problems = [f"check failed: {type(e).__name__}: {e}"]
         if problems:
             failed = True
             print(f"{name}: " + "; ".join(problems))

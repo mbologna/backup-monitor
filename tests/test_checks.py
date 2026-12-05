@@ -1,8 +1,10 @@
 import datetime as dt
+import email.message
 import http.server
 import json
 import threading
 import time
+import urllib.error
 
 import pytest
 
@@ -290,3 +292,56 @@ def test_list_etcd_snapshots_uses_s3_credentials_when_set(monkeypatch):
     monkeypatch.setattr(bm, "list_s3_objects", lambda *a: calls.append(a) or [NOW])
     assert bm.list_etcd_snapshots("bkt", "etcd/") == [NOW]
     assert calls == [("https://ns.compat.objectstorage.r.oraclecloud.com", "r", "bkt", "etcd/", "ak", "sk")]
+
+
+def _http_error(code, retry_after=None):
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError("https://kubernetes.default.svc/x", code, "err", headers, None)
+
+
+def _flaky(errors, result="ok"):
+    """A fetch that raises the given errors in turn, then returns result."""
+    calls = []
+
+    def fetch():
+        calls.append(1)
+        if len(calls) <= len(errors):
+            raise errors[len(calls) - 1]
+        return result
+
+    return fetch, calls
+
+
+def test_retrying_waits_out_a_throttled_api_server():
+    fetch, calls = _flaky([_http_error(429, "3"), _http_error(503)])
+    waits = []
+    assert bm.retrying(fetch, attempts=4, sleep=waits.append) == "ok"
+    assert len(calls) == 3
+    assert waits == [3, 2]  # Retry-After first, then the doubling backoff
+
+
+def test_retrying_caps_retry_after_and_retries_connection_errors():
+    fetch, calls = _flaky([_http_error(429, "600"), urllib.error.URLError("refused")])
+    waits = []
+    assert bm.retrying(fetch, attempts=4, sleep=waits.append) == "ok"
+    assert waits == [bm.KUBE_MAX_WAIT_SECONDS, 2]
+
+
+def test_retrying_does_not_retry_a_client_error():
+    import urllib.error
+
+    fetch, calls = _flaky([_http_error(403)])
+    with pytest.raises(urllib.error.HTTPError):
+        bm.retrying(fetch, attempts=4, sleep=lambda s: None)
+    assert len(calls) == 1
+
+
+def test_retrying_gives_up_after_the_last_attempt():
+    import urllib.error
+
+    fetch, calls = _flaky([_http_error(429)] * 5)
+    with pytest.raises(urllib.error.HTTPError):
+        bm.retrying(fetch, attempts=3, sleep=lambda s: None)
+    assert len(calls) == 3
